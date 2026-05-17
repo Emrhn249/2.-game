@@ -1,0 +1,450 @@
+import pygame
+import random
+import sys
+import os
+
+# --- AYARLAR VE SABİTLER ---
+WIDTH, HEIGHT = 1024, 768
+FPS = 60
+
+# Renkler
+COLOR_BG_START = (10, 10, 40)   # Koyu Lacivert
+COLOR_BG_END = (40, 10, 60)     # Koyu Mor
+COLOR_GOLD = (212, 175, 55)
+COLOR_TEXT = (255, 255, 255)
+COLOR_HEX_BG = (20, 20, 60)
+COLOR_HEX_HOVER = (50, 50, 100)
+COLOR_CORRECT = (0, 200, 0)
+COLOR_WRONG = (200, 0, 0)
+
+# Ödül Ağacı (10 Soru)
+PRIZES = [1000, 5000, 10000, 25000, 50000, 75000, 100000, 250000, 500000, 1000000]
+MILESTONES = [2, 6] 
+OFFER_STAGES = [2, 5, 8] 
+
+# --- ÇEŞİTLENDİRİLMİŞ SORU HAVUZU (PDF TABANLI) ---
+QUESTION_POOL = {
+    "easy": [ # 1-3. Sorular (Temel düzey ve eğlenceli cümle tamamlamalar)
+        {
+            "q": "\"Gözlərim baxanda qəlbinə dolsun, Söz demə, qoy ruhum seni ... düşsün.\" şiirinde boşluğa hangisi gelmelidir?", 
+            "options": ["yola", "başa", "göze", "dile"], 
+            "answer": 1
+        },
+        {
+            "q": "\"Uşaqlar bütün günü eşikdə oynayırlar.\" cümlesine göre Azerbaycanlı çocuklar zamanlarını nerede geçirmektedir?", 
+            "options": ["Bahçede", "Odada", "Dışarıda", "Okulda"], 
+            "answer": 2
+        },
+        {
+            "q": "Türkiye'de \"kaleci\" olarak adlandırılan futbol mevkisine Azerbaycan Türkçesinde ne ad verilir?", 
+            "options": ["Kapıcı", "Bekçi", "Savunucu", "Hücumcu"], 
+            "answer": 0
+        },
+        {
+            "q": "\"Bugünkü işini sabaha qoyma.\" atasözündeki 'sabah' kelimesiyle hangi zaman dilimi kastedilmektedir?", 
+            "options": ["Günün ilk saatleri", "Akşam vakti", "Gelecek ay", "Yarın"], 
+            "answer": 3
+        },
+        {
+            "q": "Azerbaycan'da bir veteriner \"Pişiyə peyvənd vurdu\" diyorsa, aşağıdaki hayvanlardan hangisini aşılamıştır?", 
+            "options": ["Kedi", "Köpek", "Kuş", "At"], 
+            "answer": 0
+        }
+    ],
+    "medium": [ # 4-7. Sorular (Atasözleri, mantık yürütme ve karşılaştırma)
+        {
+            "q": "\"Düz əyilər, amma qırılmaz.\" atasözüyle Türkiye Türkçesindeki hangi öğüt eş anlamlıdır?", 
+            "options": ["Doğru sözlü olanlar asla kaybetmez", "Eğri oturalım doğru konuşalım", "Yalancının mumu yatsıya kadar yanar", "Ağaç yaşken eğilir"], 
+            "answer": 0
+        },
+        {
+            "q": "Türkiye'deki \"Yaza hazırlık\" ifadesinin Azerbaycan Türkçesindeki tam karşılığı aşağıdakilerden hangisidir?", 
+            "options": ["Yaz tedariki", "Yay tedariki", "Güz tedariki", "Kış tedariki"], 
+            "answer": 1
+        },
+        {
+            "q": "\"Balaca bir cücə isə həmişə anasının yanından qaçardı.\" cümlesindeki 'cücə' Türkiye'de neye benzetilmektedir?", 
+            "options": ["Boyu kısa insanlara", "Küçük çocuklara", "Civciv veya kaz yavrusuna", "Yaramaz evlatlara"], 
+            "answer": 2
+        },
+        {
+            "q": "Azerbaycan sahasında kullanılan \"Kişi\" kelimesi ile Türkiye'deki kullanımı arasındaki temel fark nedir?", 
+            "options": ["Azerbaycan'da 'bayan' anlamına gelmesi", "Azerbaycan'da genel şahıs değil, 'cesur adam/erkek' anlamına gelmesi", "Sadece askerler için kullanılması", "Hiçbir fark olmaması"], 
+            "answer": 1
+        },
+        {
+            "q": "\"Süfrəni hazırlayanda bıçaqların yanına çəngəlləri qoy.\" diyen biri sofraya ek olarak ne yerleştirilmesini istemiştir?", 
+            "options": ["Çatal", "Kaşık", "Tabak", "Bardak"], 
+            "answer": 0
+        }
+    ],
+    "hard": [ # 8-10. Sorular (Tuzak kelimeler, edebi ve ağır anlam kaymaları)
+        {
+            "q": "\"Döğme qapıyı, döyərlər qapını\" atasözünün Türkiye Türkçesindeki tam atasözü karşılığı hangisidir?", 
+            "options": ["Eden bulur / Ne yaparsan onu bulursun", "Kapıyı çalan el boş kalmaz", "Komşu komşunun külüne muhtaçtır", "Sakla samanı gelir zamanı"], 
+            "answer": 0
+        },
+        {
+            "q": "\"Dumanlı dağlarda yolu azmışam\" diyen bir aşık, Türkiye'deki 'azmak' kelimesinin aksine aslında neyi anlatmaktadır?", 
+            "options": ["Çok sinirlendiğini", "Yolunu kaybedip şaşırdığını", "Hızlandığını", "Taşkınlık yaptığını"], 
+            "answer": 1
+        },
+        {
+            "q": "Aşağıdaki kelime eşleştirmelerinden hangisi Azerbaycan Türkçesindeki kullanımı bakımından YANLIŞTIR?", 
+            "options": ["Katık -> Yoğurt", "Külek -> Rüzgar", "Moruq -> Böğürtlen", "Sümük -> Burun akıntısı"], 
+            "answer": 3
+        },
+        {
+            "q": "\"Ayaqqabı ayağıma kip oldu\" diyen bir Azerbaycan Türkünün cümlesindeki 'kip' kelimesi hangi anlamda kullanılmıştır?", 
+            "options": ["Fiil çekim eki", "Çok dar / Sıkı", "Tam oldu / Yakıştı", "Eski / Aşınmış"], 
+            "answer": 2
+        },
+        {
+            "q": "Azerbaycan Türkçesinde \"Yutmak\" (Yoxlamaq/Yutmaq) eylemi bir yarışma bağlamında ne anlama gelir?", 
+            "options": ["Yenmek, kazanmak", "Lokmayı boğazdan indirmek", "Kaybetmek", "Hile yapmak"], 
+            "answer": 0
+        }
+    ]
+}
+
+class AudioController:
+    def __init__(self):
+        pygame.mixer.init()
+        self.sounds = {}
+        self.load_sound("intro", "intro.mp3")
+        self.load_sound("win", "win.mp3")
+        self.load_sound("lose", "lose.mp3")
+
+    def load_sound(self, name, filename):
+        if os.path.exists(filename):
+            self.sounds[name] = pygame.mixer.Sound(filename)
+        else:
+            self.sounds[name] = None
+
+    def play(self, name):
+        if self.sounds.get(name):
+            self.sounds[name].play()
+            
+    def stop(self, name):
+        if self.sounds.get(name):
+            self.sounds[name].stop()
+
+class UIHelper:
+    @staticmethod
+    def draw_gradient_background(surface):
+        for y in range(HEIGHT):
+            r = COLOR_BG_START[0] + (COLOR_BG_END[0] - COLOR_BG_START[0]) * y // HEIGHT
+            g = COLOR_BG_START[1] + (COLOR_BG_END[1] - COLOR_BG_START[1]) * y // HEIGHT
+            b = COLOR_BG_START[2] + (COLOR_BG_END[2] - COLOR_BG_START[2]) * y // HEIGHT
+            pygame.draw.line(surface, (r, g, b), (0, y), (WIDTH, y))
+
+    @staticmethod
+    def draw_hexagon(surface, color, rect, border_color=None, border_width=3):
+        x, y, w, h = rect
+        offset = 30
+        points = [
+            (x + offset, y), (x + w - offset, y),
+            (x + w, y + h // 2),
+            (x + w - offset, y + h), (x + offset, y + h),
+            (x, y + h // 2)
+        ]
+        pygame.draw.polygon(surface, color, points)
+        if border_color:
+            pygame.draw.polygon(surface, border_color, points, border_width)
+
+    @staticmethod
+    def render_text(surface, text, font, color, center_pos):
+        text_surf = font.render(text, True, color)
+        text_rect = text_surf.get_rect(center=center_pos)
+        surface.blit(text_surf, text_rect)
+
+class MillionaireGame:
+    def __init__(self):
+        pygame.init()
+        self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        pygame.display.set_caption("Kim Milyoner Olmak İster")
+        self.clock = pygame.time.Clock()
+        self.font_large = pygame.font.SysFont("Arial", 42, bold=True)
+        self.font_medium = pygame.font.SysFont("Arial", 26, bold=True)
+        self.font_small = pygame.font.SysFont("Arial", 18, bold=True)
+        self.audio = AudioController()
+        
+        self.state = "MENU"
+        self.reset_game_data()
+
+    def reset_game_data(self):
+        self.current_q_index = 0
+        self.questions = self.generate_question_set()
+        self.guaranteed_prize = 0
+        self.current_prize = 0
+        self.start_ticks = 0
+        self.intro_start_ticks = 0
+        
+        self.joker_5050_used = False
+        self.joker_audience_used = False
+        self.eliminated_options = []
+        self.audience_stats = None
+        
+        self.selected_option = -1
+        self.show_correct_timer = 0
+        self.offer_amount = 0
+
+    def generate_question_set(self):
+        q_set = []
+        q_set.extend(random.sample(QUESTION_POOL["easy"], 3))
+        q_set.extend(random.sample(QUESTION_POOL["medium"], 4))
+        q_set.extend(random.sample(QUESTION_POOL["hard"], 3))
+        return q_set
+
+    def handle_events(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                mouse_pos = event.pos
+                
+                if self.state == "MENU":
+                    self.handle_menu_click(mouse_pos)
+                elif self.state == "PLAYING" and self.show_correct_timer == 0:
+                    self.handle_playing_click(mouse_pos)
+                elif self.state == "OFFER":
+                    self.handle_offer_click(mouse_pos)
+                elif self.state == "GAME_OVER":
+                    self.reset_game_data()
+                    self.state = "MENU"
+
+    def handle_menu_click(self, pos):
+        if 312 <= pos[0] <= 712 and 300 <= pos[1] <= 380:
+            self.state = "INTRO"
+            self.intro_start_ticks = pygame.time.get_ticks()
+            self.audio.play("intro")
+        elif 312 <= pos[0] <= 712 and 420 <= pos[1] <= 500:
+            pygame.quit()
+            sys.exit()
+
+    def handle_playing_click(self, pos):
+        for i in range(4):
+            if i in self.eliminated_options:
+                continue
+            x = 100 + (i % 2) * 450
+            y = 480 + (i // 2) * 100
+            rect = pygame.Rect(x, y, 400, 70)
+            if rect.collidepoint(pos):
+                self.selected_option = i
+                self.check_answer()
+                return
+
+        if not self.joker_5050_used:
+            if pygame.Rect(100, 50, 100, 50).collidepoint(pos):
+                self.use_5050()
+        if not self.joker_audience_used:
+            if pygame.Rect(220, 50, 100, 50).collidepoint(pos):
+                self.use_audience()
+
+    def handle_offer_click(self, pos):
+        if 200 <= pos[0] <= 450 and 400 <= pos[1] <= 480:
+            self.current_prize = self.offer_amount
+            self.state = "GAME_OVER"
+        elif 574 <= pos[0] <= 824 and 400 <= pos[1] <= 480:
+            self.current_q_index += 1
+            self.prepare_next_question()
+            self.state = "PLAYING"
+
+    def use_5050(self):
+        self.joker_5050_used = True
+        correct_ans = self.questions[self.current_q_index]["answer"]
+        wrong_options = [i for i in range(4) if i != correct_ans]
+        self.eliminated_options = random.sample(wrong_options, 2)
+
+    def use_audience(self):
+        self.joker_audience_used = True
+        correct_ans = self.questions[self.current_q_index]["answer"]
+        stats = [0, 0, 0, 0]
+        
+        stats[correct_ans] = random.randint(55, 80)
+        remaining = 100 - stats[correct_ans]
+        
+        available_wrong = [i for i in range(4) if i != correct_ans and i not in self.eliminated_options]
+        for i in range(len(available_wrong)):
+            if i == len(available_wrong) - 1:
+                stats[available_wrong[i]] = remaining
+            else:
+                val = random.randint(0, remaining)
+                stats[available_wrong[i]] = val
+                remaining -= val
+                
+        self.audience_stats = stats
+
+    def check_answer(self):
+        correct_ans = self.questions[self.current_q_index]["answer"]
+        self.show_correct_timer = pygame.time.get_ticks()
+        
+        if self.selected_option == correct_ans:
+            self.audio.play("win")
+            self.current_prize = PRIZES[self.current_q_index]
+            if self.current_q_index in MILESTONES:
+                self.guaranteed_prize = self.current_prize
+        else:
+            self.audio.play("lose")
+            self.current_prize = self.guaranteed_prize
+
+    def update(self):
+        if self.state == "INTRO":
+            if pygame.time.get_ticks() - self.intro_start_ticks > 5000:
+                self.state = "PLAYING"
+                self.prepare_next_question()
+
+        elif self.state == "PLAYING":
+            if self.current_q_index <= 4 and self.show_correct_timer == 0:
+                elapsed = (pygame.time.get_ticks() - self.start_ticks) // 1000
+                if elapsed >= 45:
+                    self.audio.play("lose")
+                    self.current_prize = self.guaranteed_prize
+                    self.state = "GAME_OVER"
+
+            if self.show_correct_timer > 0:
+                if pygame.time.get_ticks() - self.show_correct_timer > 3000:
+                    if self.selected_option == self.questions[self.current_q_index]["answer"]:
+                        if self.current_q_index in OFFER_STAGES:
+                            self.trigger_offer()
+                        elif self.current_q_index == 9:
+                            self.state = "GAME_OVER"
+                        else:
+                            self.current_q_index += 1
+                            self.prepare_next_question()
+                    else:
+                        self.state = "GAME_OVER"
+
+    def trigger_offer(self):
+        next_prize = PRIZES[self.current_q_index + 1]
+        self.offer_amount = self.current_prize + int((next_prize - self.current_prize) * 0.4)
+        self.state = "OFFER"
+
+    def prepare_next_question(self):
+        self.start_ticks = pygame.time.get_ticks()
+        self.selected_option = -1
+        self.show_correct_timer = 0
+        self.eliminated_options = []
+        self.audience_stats = None
+
+    def draw(self):
+        UIHelper.draw_gradient_background(self.screen)
+
+        if self.state == "MENU":
+            self.draw_menu()
+        elif self.state == "INTRO":
+            self.draw_intro()
+        elif self.state == "PLAYING":
+            self.draw_playing()
+        elif self.state == "OFFER":
+            self.draw_offer()
+        elif self.state == "GAME_OVER":
+            self.draw_game_over()
+
+        pygame.display.flip()
+
+    def draw_menu(self):
+        UIHelper.render_text(self.screen, "KİM MİLYONER OLMAK İSTER", self.font_large, COLOR_GOLD, (WIDTH//2, 150))
+        
+        rect_play = pygame.Rect(WIDTH//2 - 200, 300, 400, 80)
+        UIHelper.draw_hexagon(self.screen, COLOR_HEX_BG, rect_play, COLOR_GOLD)
+        UIHelper.render_text(self.screen, "Oyuna Başla", self.font_medium, COLOR_TEXT, rect_play.center)
+
+        rect_quit = pygame.Rect(WIDTH//2 - 200, 420, 400, 80)
+        UIHelper.draw_hexagon(self.screen, COLOR_HEX_BG, rect_quit, COLOR_GOLD)
+        UIHelper.render_text(self.screen, "Çıkış", self.font_medium, COLOR_TEXT, rect_quit.center)
+
+    def draw_intro(self):
+        self.screen.fill((0, 0, 0))
+        UIHelper.render_text(self.screen, "Milyoner Yarışmasına Hoş Geldiniz!", self.font_large, COLOR_GOLD, (WIDTH//2, HEIGHT//2))
+
+    def draw_playing(self):
+        q_data = self.questions[self.current_q_index]
+        
+        UIHelper.render_text(self.screen, f"Soru {self.current_q_index + 1}/10", self.font_medium, COLOR_TEXT, (100, 30))
+        UIHelper.render_text(self.screen, f"Kazanılan: {self.current_prize} TL", self.font_medium, COLOR_GOLD, (WIDTH - 150, 30))
+        
+        if self.current_q_index <= 4:
+            elapsed = (pygame.time.get_ticks() - self.start_ticks) // 1000
+            rem_time = max(0, 45 - elapsed)
+            time_color = COLOR_WRONG if rem_time <= 10 else COLOR_TEXT
+            UIHelper.render_text(self.screen, f"Süre: {rem_time}", self.font_large, time_color, (WIDTH//2, 50))
+
+        j_color_50 = (100, 100, 100) if self.joker_5050_used else COLOR_HEX_BG
+        j_rect_50 = pygame.Rect(100, 50, 100, 50)
+        UIHelper.draw_hexagon(self.screen, j_color_50, j_rect_50, COLOR_GOLD, border_width=2)
+        UIHelper.render_text(self.screen, "%50", self.font_small, COLOR_TEXT, j_rect_50.center)
+
+        j_color_aud = (100, 100, 100) if self.joker_audience_used else COLOR_HEX_BG
+        j_rect_aud = pygame.Rect(220, 50, 100, 50)
+        UIHelper.draw_hexagon(self.screen, j_color_aud, j_rect_aud, COLOR_GOLD, border_width=2)
+        UIHelper.render_text(self.screen, "Seyirci", self.font_small, COLOR_TEXT, j_rect_aud.center)
+
+        if self.audience_stats:
+            for i, perc in enumerate(self.audience_stats):
+                if i not in self.eliminated_options:
+                    bar_w = perc * 2
+                    pygame.draw.rect(self.screen, COLOR_GOLD, (350, 50 + (i*15), bar_w, 10))
+                    UIHelper.render_text(self.screen, f"{chr(65+i)}: %{perc}", pygame.font.SysFont("Arial", 12), COLOR_TEXT, (350 + bar_w + 20, 55 + (i*15)))
+
+        # Soru Kutusu (Uzun sorular için genişliği ve yüksekliği optimize ettim)
+        q_rect = pygame.Rect(50, 220, WIDTH - 100, 160)
+        UIHelper.draw_hexagon(self.screen, COLOR_HEX_BG, q_rect, COLOR_GOLD)
+        
+        # Soru çok uzunsa taşmayı önlemek için küçük font kullandım
+        UIHelper.render_text(self.screen, q_data["q"], self.font_small, COLOR_TEXT, q_rect.center)
+
+        letters = ["A", "B", "C", "D"]
+        for i in range(4):
+            x = 100 + (i % 2) * 450
+            y = 450 + (i // 2) * 100
+            rect = pygame.Rect(x, y, 400, 70)
+            
+            if i in self.eliminated_options:
+                continue
+
+            bg_color = COLOR_HEX_BG
+            if self.show_correct_timer > 0:
+                if i == q_data["answer"]:
+                    bg_color = COLOR_CORRECT
+                elif i == self.selected_option:
+                    bg_color = COLOR_WRONG
+            elif i == self.selected_option:
+                bg_color = COLOR_HEX_HOVER
+
+            UIHelper.draw_hexagon(self.screen, bg_color, rect, COLOR_GOLD)
+            text = f"{letters[i]}: {q_data['options'][i]}"
+            UIHelper.render_text(self.screen, text, self.font_small, COLOR_TEXT, rect.center)
+
+    def draw_offer(self):
+        UIHelper.render_text(self.screen, "BİR TEKLİFİNİZ VAR!", self.font_large, COLOR_GOLD, (WIDTH//2, 200))
+        msg = f"Şu ana kadar {self.current_prize} TL kazandınız."
+        msg2 = f"Sistem size çekilmeniz için {self.offer_amount} TL teklif ediyor."
+        UIHelper.render_text(self.screen, msg, self.font_medium, COLOR_TEXT, (WIDTH//2, 280))
+        UIHelper.render_text(self.screen, msg2, self.font_medium, COLOR_TEXT, (WIDTH//2, 330))
+
+        rect_acc = pygame.Rect(200, 400, 250, 80)
+        UIHelper.draw_hexagon(self.screen, COLOR_CORRECT, rect_acc, COLOR_GOLD)
+        UIHelper.render_text(self.screen, "Kabul Et ve Çekil", self.font_small, COLOR_TEXT, rect_acc.center)
+
+        rect_dec = pygame.Rect(WIDTH - 450, 400, 250, 80)
+        UIHelper.draw_hexagon(self.screen, COLOR_WRONG, rect_dec, COLOR_GOLD)
+        UIHelper.render_text(self.screen, "Reddet ve Devam Et", self.font_small, COLOR_TEXT, rect_dec.center)
+
+    def draw_game_over(self):
+        UIHelper.render_text(self.screen, "OYUN BİTTİ", self.font_large, COLOR_GOLD, (WIDTH//2, HEIGHT//2 - 50))
+        UIHelper.render_text(self.screen, f"Kazandığınız Ödül: {self.current_prize} TL", self.font_medium, COLOR_TEXT, (WIDTH//2, HEIGHT//2 + 20))
+        UIHelper.render_text(self.screen, "Ana Menü için ekrana tıklayın.", self.font_small, (150, 150, 150), (WIDTH//2, HEIGHT//2 + 80))
+
+    def run(self):
+        while True:
+            self.handle_events()
+            self.update()
+            self.draw()
+            self.clock.tick(FPS)
+
+if __name__ == "__main__":
+    game = MillionaireGame()
+    game.run()
